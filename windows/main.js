@@ -10,6 +10,7 @@ const dot = path.join(root, 'Dot');
 const resource = filename => path.join(__dirname, 'resources', filename);
 let win, tray, quitting=false, pending=null, ready=false;
 let trainingPending=null, trainingPolling=false;
+if(testRoot) globalThis.lifeosSmoke = {};
 const inbox=path.join(root,'TrainingInbox');
 const blank=()=>({tasks:[],projects:[],notes:[],reminders:[],dates:[],training:[],trainingTrash:[],plan:{title:'Daily Life',nodes:[],edges:[],groups:[]},workspaces:[],history:[]});
 let lastCheck=Date.now(), lastState=null;
@@ -28,7 +29,7 @@ function save(data) {
   atomic(workspace,data); lastState=parsed; checkReminders();
 }
 function show() { if(win){ win.show(); win.focus(); } }
-function ui(code) { if(ready && win && !win.isDestroyed()) return win.webContents.executeJavaScript(code).catch(()=>{}); return Promise.resolve(); }
+function ui(code) { if(ready && win && !win.isDestroyed()) return win.webContents.executeJavaScript(code).catch(e=>{ if(testRoot) globalThis.lifeosSmoke.rendererError=String(e); console.error("LifeOS renderer command:",e.message); return undefined; }); return Promise.resolve(); }
 function notify(title,body) {
   if(!Notification.isSupported()) return false;
   const n=new Notification({title,body,silent:false});
@@ -95,6 +96,7 @@ async function pollTraining() {
   if(!ready || pending || trainingPolling)return;
   if(trainingPending){if(Date.now()-trainingPending.since>12000)trainingPending=null;else return;}
   trainingPolling=true;
+  if(testRoot) globalThis.lifeosSmoke.lastPoll=Date.now();
   try{
     fs.mkdirSync(inbox,{recursive:true});
     for(const name of fs.readdirSync(inbox).sort()){
@@ -107,12 +109,13 @@ async function pollTraining() {
       trainingPending={id,file,since:Date.now()};
       const encoded=Buffer.from(JSON.stringify(payload)).toString('base64');
       const result=await ui("window.lifeOSNative?.importTrainingRun(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('"+encoded+"'),c=>c.charCodeAt(0)))))");
+      if(testRoot) globalThis.lifeosSmoke.trainingResult=String(result);
       if(trainingPending?.id!==id)return; // IPC may already have committed it.
       if(result==='invalid'){rejectTraining(file);trainingPending=null;}
       else if(result!=='accepted')trainingPending=null; // busy/unavailable: retry later.
       return;
     }
-  }catch(e){console.error('Training queue:',e.message);trainingPending=null;}
+  }catch(e){if(testRoot) globalThis.lifeosSmoke.queueError=String(e);console.error('Training queue:',e.message);trainingPending=null;}
   finally{trainingPolling=false;}
 }
 function trusted(e){return win && e.sender===win.webContents && e.senderFrame===win.webContents.mainFrame;}
