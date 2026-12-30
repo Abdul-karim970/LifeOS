@@ -21,7 +21,7 @@ import re
 import os
 import uuid
 
-_INBOX = Path.home() / "Library" / "Application Support" / "LifeOS" / "TrainingInbox"
+_INBOX = (Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))) if os.name == "nt" else Path.home() / "Library" / "Application Support") / "LifeOS" / "TrainingInbox"
 _ALIASES = {"acc": "accuracy", "binary_accuracy": "accuracy", "categorical_accuracy": "accuracy",
             "sparse_categorical_accuracy": "accuracy", "f1_score": "f1", "mean_absolute_error": "mae",
             "mean_squared_error": "mse", "root_mean_squared_error": "rmse",

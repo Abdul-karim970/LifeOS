@@ -1,4 +1,12 @@
-# LifeOS for macOS
+# LifeOS 1.3.17
+
+Local-first personal workspace for macOS and Windows. Fresh desktop installations start with an empty workspace. No user workspace, training records, datasets, or account credentials are distributed.
+
+- Windows 10/11 x64: [Windows build and setup](windows/README.md). The Windows installer is built and smoke-tested by GitHub Actions.
+- macOS 13+: build with the instructions below.
+- Jupyter experiment logging: copy [lifeos_tracker.py](integrations/lifeos_tracker.py) into your notebook environment; it uses the local app data directory on Windows or macOS. See [Training History](TRAINING_HISTORY.md).
+
+## macOS
 
 A local macOS application containing the approved LifeOS V3 workspace with the final edge-to-edge canvas and collapsible navigation. AppKit provides the native window, menus, keyboard shortcuts, dialogs and durable application-data file; WebKit renders the existing interface.
 
