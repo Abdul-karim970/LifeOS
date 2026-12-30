@@ -30,6 +30,8 @@ const {_electron:electron}=require('playwright-core');
     await page.locator('#editForm [name=title]').fill(fixture);
     await page.locator('#editForm [type=submit]').click();
     assert.equal((await snapshot()).tasks[0].title,fixture);
+    assert.equal(await page.evaluate(()=>state.tasks[0].title),fixture);
+    await page.locator("#modalback").waitFor({state:"hidden",timeout:5000});
     await fs.mkdir(path.join(root,'TrainingInbox'),{recursive:true});
     const request=path.join(root,'TrainingInbox',id+'.json');
     await fs.writeFile(request+'.tmp',JSON.stringify({id,dataset,kind:'Classification',run:{name:'Smoke run',metrics:{test:{accuracy:0.75}},history:{accuracy:[0.4,0.75]}}}));

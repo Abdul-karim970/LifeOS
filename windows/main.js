@@ -121,26 +121,27 @@ async function pollTraining() {
 function trusted(e){return win && e.sender===win.webContents && e.senderFrame===win.webContents.mainFrame;}
 ipcMain.on('lifeos:initial',e=>{ e.returnValue=trusted(e)?(lastState||blank()):null; });
 ipcMain.on('lifeos:message',(e,m)=>{
-  e.returnValue='Invalid request';
-  if(!trusted(e)||!m||typeof m!=='object')return;
+  let result='Invalid request';
+  if(!trusted(e)||!m||typeof m!=='object'){e.returnValue=result;return;}
   try{
-    if(m.action==='save'){ save(m.data); e.returnValue=true; }
+    if(m.action==='save'){ save(m.data); result=true; }
     else if(m.action==='export'){
       if(typeof m.data!=='string')throw Error('Invalid export');
       JSON.parse(m.data);
       const file=dialog.showSaveDialogSync(win,{title:'Export LifeOS backup',defaultPath:'LifeOS-backup.json',filters:[{name:'JSON',extensions:['json']}]});
-      if(file) atomic(file,m.data);e.returnValue=true;
+      if(file) atomic(file,m.data);result=true;
     }else if(m.action==='trainingResult' && trainingPending?.id===m.requestId){
       const parsed=JSON.parse(m.data);
       if(!parsed?.plan||!Array.isArray(parsed.training))throw Error('Invalid training workspace');
       // The request remains retryable until the workspace is persisted.
-      save(m.data);fs.unlinkSync(trainingPending.file);trainingPending=null;e.returnValue=true;
+      save(m.data);fs.unlinkSync(trainingPending.file);trainingPending=null;result=true;
     }else if(m.action==='dotResult' && pending?.id===m.requestId){
-      let result=JSON.parse(m.result);
-      if(result.ok&&result.changed){try{save(m.data);}catch{result={ok:false,error:'Save failed. Inspect workspace and export before retrying.'};}}
-      respond(m.requestId,result);e.returnValue=true;
+      let response=JSON.parse(m.result);
+      if(response.ok&&response.changed){try{save(m.data);}catch{response={ok:false,error:'Save failed. Inspect workspace and export before retrying.'};}}
+      respond(m.requestId,response);result=true;
     }
-  }catch(e2){e.returnValue=e2.message;}
+  }catch(e2){result=e2.message;}
+  e.returnValue=result;
 });
 function enableDot() {
   fs.mkdirSync(dot,{recursive:true});
