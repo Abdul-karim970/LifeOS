@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Submit one scoped command to the running LifeOS desktop app. Never edit workspace.json."""
+import argparse, json, os, pathlib, subprocess, sys, time, uuid
+ROOT = pathlib.Path.home() / "Library" / "Application Support" / "LifeOS" / "Dot"
+
+def emit(obj, code=0):
+    print(json.dumps(obj, ensure_ascii=False, indent=2))
+    return code
+
+def read_response(path):
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+        return emit(result, 0 if result.get("ok") else 1)
+    except (OSError, ValueError) as e:
+        return emit({"ok": False, "error": str(e)}, 1)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", nargs="?", help="JSON command, or '-' to read JSON from stdin")
+    parser.add_argument("--status", metavar="REQUEST_ID", help="Check an existing request; never retry blindly")
+    parser.add_argument("--timeout", type=int, default=60, choices=range(5, 121), metavar="SECONDS")
+    args = parser.parse_args()
+    if args.status:
+        try: key=str(uuid.UUID(args.status))
+        except ValueError: return emit({"ok":False,"error":"Invalid request ID"},1)
+        response=ROOT/"responses"/(key+".json")
+        if response.exists(): return read_response(response)
+        stage="processing" if (ROOT/"processing"/(key+".json")).exists() else "queued" if (ROOT/"requests"/(key+".json")).exists() else "unknown"
+        return emit({"ok":False,"request_id":key,"status":stage,"error":"No confirmed response. Inspect records before repeating."},1)
+    if not (ROOT/"enabled").is_file():
+        return emit({"ok":False,"error":"Dot access is disabled. Run enable-dot.sh on your Mac first."},1)
+    if not args.command: parser.error("provide a JSON command or '-'")
+    try:
+        raw=sys.stdin.read() if args.command=="-" else args.command
+        if len(raw.encode())>90000: raise ValueError("Command is too large.")
+        command=json.loads(raw)
+        if not isinstance(command,dict) or not isinstance(command.get("op"),str): raise ValueError("Expected an object with op.")
+    except (ValueError,TypeError) as e: return emit({"ok":False,"error":str(e)},1)
+    try:
+        app=pathlib.Path((ROOT/"app-path.txt").read_text().strip()).expanduser()
+        if not app.is_dir() or app.suffix!=".app": raise ValueError("LifeOS app path is invalid. Rerun enable-dot.sh with the app path.")
+        for name in ("requests","processing","responses"):
+            p=ROOT/name;p.mkdir(mode=0o700,exist_ok=True)
+        key=str(uuid.uuid4())
+        req=ROOT/"requests"/(key+".json")
+        temp=ROOT/"requests"/("."+key+".tmp")
+        response=ROOT/"responses"/(key+".json")
+        payload={"id":key,"expires":time.time()+args.timeout,"command":command}
+        fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"w",encoding="utf-8") as f:
+            json.dump(payload,f,ensure_ascii=False)
+        os.replace(temp,req)
+        try:
+            subprocess.run(["/usr/bin/open","-g","-a",str(app)],check=True,capture_output=True,timeout=10)
+        except (OSError,subprocess.SubprocessError):
+            # App may already be running; allow queue processing until deadline.
+            pass
+        deadline=time.monotonic()+args.timeout
+        while time.monotonic()<deadline:
+            if response.exists(): return read_response(response)
+            time.sleep(.25)
+        try: req.unlink()
+        except FileNotFoundError: pass
+        return emit({"ok":False,"request_id":key,"error":"No confirmation. Check --status or inspect records before attempting this change again."},1)
+    except (OSError,ValueError) as e: return emit({"ok":False,"error":str(e)},1)
+
+if __name__=="__main__":
+    raise SystemExit(main())

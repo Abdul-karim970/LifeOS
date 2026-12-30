@@ -1,0 +1,16 @@
+.DS_Store
+build/
+dist/
+node_modules/
+__pycache__/
+*.pyc
+workspace.json
+*.log
+.env
+.env.*
+backups/
+*.sqlite*
+*.db
+*.dmg
+*.exe
+*.app/
